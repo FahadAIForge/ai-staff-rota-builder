@@ -1,0 +1,157 @@
+{
+  "staff": [
+    {
+      "available": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat"
+      ],
+      "max_hours": 40,
+      "name": "Ayesha",
+      "role": "barista"
+    },
+    {
+      "available": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sun"
+      ],
+      "max_hours": 40,
+      "name": "Bilal",
+      "role": "cook"
+    },
+    {
+      "available": [
+        "Mon",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "max_hours": 30,
+      "name": "Sara",
+      "role": "server"
+    },
+    {
+      "available": [
+        "Tue",
+        "Wed",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "max_hours": 25,
+      "name": "Omar",
+      "role": "cashier"
+    },
+    {
+      "available": [
+        "Mon",
+        "Tue",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "max_hours": 35,
+      "name": "Hina",
+      "role": "barista"
+    },
+    {
+      "available": [
+        "Mon",
+        "Tue",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "max_hours": 40,
+      "name": "Usman",
+      "role": "cook"
+    }
+  ],
+  "demand": {
+    "coverage": {
+      "Fri": {
+        "evening": [
+          "barista",
+          "cook",
+          "cashier"
+        ],
+        "morning": [
+          "barista",
+          "cook",
+          "server"
+        ]
+      },
+      "Mon": {
+        "evening": [
+          "barista",
+          "cook"
+        ],
+        "morning": [
+          "barista",
+          "cook",
+          "server"
+        ]
+      },
+      "Thu": {
+        "evening": [
+          "barista",
+          "cook"
+        ],
+        "morning": [
+          "barista",
+          "cook",
+          "server"
+        ]
+      },
+      "Tue": {
+        "evening": [
+          "barista",
+          "cook",
+          "cashier"
+        ],
+        "morning": [
+          "barista",
+          "cook"
+        ]
+      },
+      "Wed": {
+        "evening": [
+          "cook",
+          "cashier"
+        ],
+        "morning": [
+          "barista",
+          "cook",
+          "server"
+        ]
+      }
+    },
+    "days": [
+      "Mon",
+      "Tue",
+      "Wed",
+      "Thu",
+      "Fri"
+    ]
+  },
+  "rules": {
+    "max_hours_per_week": 40,
+    "min_rest_hours_between_shifts": 11,
+    "shift_hours": {
+      "evening": 6,
+      "morning": 6
+    }
+  },
+  "week": "Mon 30 Nov - Fri 4 Dec 2026"
+}
