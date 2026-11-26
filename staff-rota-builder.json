@@ -1,0 +1,409 @@
+{
+  "active": false,
+  "connections": {
+    "Upload Rota Request": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Parse Request",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Parse Request": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Plan Rota",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Plan Rota": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Parse Rota JSON",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Parse Rota JSON": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Check Coverage",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Check Coverage": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Check Conflicts/Overtime",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Check Conflicts/Overtime": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Route Gaps",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Route Gaps": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Fix Gaps",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "Clean Rota",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Fix Gaps": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Greedy Fill",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Clean Rota": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Greedy Fill",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Greedy Fill": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Build HTML Rota",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Build HTML Rota": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Respond — Rota Document",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "index": 0,
+            "node": "Plan Rota",
+            "type": "ai_languageModel"
+          },
+          {
+            "index": 0,
+            "node": "Fix Gaps",
+            "type": "ai_languageModel"
+          }
+        ]
+      ]
+    }
+  },
+  "name": "AI Staff Rota Builder",
+  "nodes": [
+    {
+      "id": "8bdee835-2525-457f-875b-46b717a349b4",
+      "name": "README Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "color": 4,
+        "content": "## AI Staff Rota Builder (demo: Spice House cafe)\nA manager posts the week's coverage needs plus staff availability, roles and max hours as JSON - an AI planner builds a fair weekly rota, Code nodes verify coverage, double-booking, overtime and rest deterministically, gaps get fixed by a second AI pass, and the workflow returns an HTML rota document. No email/sheet step (no Google APIs on this VM). Nobody is messaged.",
+        "height": 280,
+        "width": 420
+      }
+    },
+    {
+      "id": "3b5faf80-70d6-4d6f-aa6b-3c34d180efca",
+      "name": "Upload Rota Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        320
+      ],
+      "notes": "POST a rota request here (JSON): staff + demand + rules + week.",
+      "parameters": {
+        "httpMethod": "POST",
+        "options": {},
+        "path": "rota",
+        "responseMode": "responseNode"
+      },
+      "webhookId": "2fde2cc7-f183-4642-85d0-6ca836f0227f"
+    },
+    {
+      "id": "02b1d4af-f74d-480a-befd-874c4880b0c7",
+      "name": "Parse Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        320
+      ],
+      "parameters": {
+        "jsCode": "const body = $json.body || $json;\nconst DEFAULT_STAFF = [\n  {name: 'Ayesha', role: 'barista', available: ['Mon','Tue','Wed','Thu','Fri','Sat'], max_hours: 40},\n  {name: 'Bilal', role: 'cook', available: ['Mon','Tue','Wed','Thu','Fri','Sun'], max_hours: 40},\n  {name: 'Sara', role: 'server', available: ['Mon','Wed','Thu','Fri','Sat','Sun'], max_hours: 30},\n  {name: 'Omar', role: 'cashier', available: ['Tue','Wed','Fri','Sat','Sun'], max_hours: 25},\n  {name: 'Hina', role: 'barista', available: ['Mon','Tue','Thu','Fri','Sat','Sun'], max_hours: 35},\n  {name: 'Usman', role: 'cook', available: ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'], max_hours: 40}\n];\nconst DEFAULT_DEMAND = {days: ['Mon','Tue','Wed','Thu','Fri'], coverage: {\n  Mon: {morning: ['barista','cook','server'], evening: ['barista','cook']},\n  Tue: {morning: ['barista','cook'], evening: ['barista','cook','cashier']},\n  Wed: {morning: ['barista','cook','server'], evening: ['cook','cashier']},\n  Thu: {morning: ['barista','cook','server'], evening: ['barista','cook']},\n  Fri: {morning: ['barista','cook','server'], evening: ['barista','cook','cashier']}}};\nconst DEFAULT_RULES = {max_hours_per_week: 40, min_rest_hours_between_shifts: 11, shift_hours: {morning: 6, evening: 6}};\nconst staff = (body.staff && Array.isArray(body.staff) && body.staff.length ? body.staff : DEFAULT_STAFF).map(s => ({name: s.name, role: s.role, available: s.available || [], max_hours: s.max_hours || 40, hoursWorked: s.hoursWorked || 0}));\nconst rawDemand = body.demand || DEFAULT_DEMAND;\nlet demand;\nif (rawDemand.coverage) {\n  demand = {days: rawDemand.days || Object.keys(rawDemand.coverage), coverage: rawDemand.coverage};\n} else if (rawDemand.coverage_needed) {\n  const days = rawDemand.days || ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];\n  const coverage = {};\n  days.forEach(d => { coverage[d] = rawDemand.coverage_needed; });\n  demand = {days, coverage};\n} else {\n  demand = DEFAULT_DEMAND;\n}\nconst rules = body.rules || DEFAULT_RULES;\nconst week = body.week || 'Mon 30 Nov - Fri 4 Dec 2026';\nreturn [{json: {staff, demand, rules, week}}];"
+      }
+    },
+    {
+      "id": "91ef0206-1989-4b05-a8f8-ed172baea7d4",
+      "name": "Plan Rota",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        520,
+        160
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ '<context>Spice House is a small cafe. Build the staff rota for the week ' + $json.week + '.</context><task>Build a fair weekly rota as JSON.</task><input>Staff: ' + JSON.stringify($json.staff) + '. Demand (roles needed per shift): ' + JSON.stringify($json.demand) + '. Rules: max ' + $json.rules.max_hours_per_week + ' hours per week per person (already-worked hours are in hoursWorked); minimum ' + $json.rules.min_rest_hours_between_shifts + ' hours rest between shifts; each shift is 6 hours (morning 08:00-14:00, evening 14:00-20:00).</input><format>Return ONLY this JSON, no other text: {\"rota\": [{\"day\": \"Mon\", \"shift\": \"morning\", \"assignments\": [{\"role\": \"barista\", \"staff\": \"Ayesha\"}]}], \"notes\": \"one line\"}. One entry per day (Mon-Sun) per shift (morning, evening) = 14 entries.</format><rules>One person per role per shift. Assign ONLY staff available that day. Never exceed max hours (hoursWorked + 6 per assigned shift). Never assign the same person to morning AND evening on the same day. Evening then next morning is 12h rest, so it is allowed. Count hours as you assign: after giving someone a shift, add 6h to their total and check it against their max before giving them another. Do NOT leave a shift empty while a person with that role is available that day, under max hours, and rested - every required role on every listed shift must have someone. If a role cannot be covered, leave its assignments empty and explain why in notes - never invent a person or a shift.</rules>' }}",
+        "options": {
+          "systemMessage": "You are a rota planner for a small cafe. Build a fair weekly rota and return ONLY the JSON object in the requested format - no other text, no markdown, no explanation outside the JSON. Respect availability, max hours and rest rules exactly."
+        }
+      }
+    },
+    {
+      "id": "f0f07e35-0d3e-4e2f-bb89-0520c7aabc7e",
+      "name": "Parse Rota JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        320
+      ],
+      "parameters": {
+        "jsCode": "const raw = $json;\nlet plan = {};\nconst out = raw.output;\nif (out && typeof out === 'object') {\n  plan = out;\n} else if (typeof out === 'string') {\n  const s = out.trim().replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/, '').trim();\n  try { plan = JSON.parse(s); }\n  catch (e) {\n    const m = s.match(/\\{[\\s\\S]*\\}/);\n    if (m) { try { plan = JSON.parse(m[0]); } catch (e2) { plan = {}; } }\n  }\n} else if (raw.rota) { plan = raw; }\nconst req = $('Parse Request').first().json;\nreturn [{json: {week: req.week, staff: req.staff, demand: req.demand, rules: req.rules, rota: plan.rota || [], notes: plan.notes || ''}}];"
+      }
+    },
+    {
+      "id": "bf1c40af-c109-4853-9ce1-07a12b0e2d43",
+      "name": "Check Coverage",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        320
+      ],
+      "parameters": {
+        "jsCode": "const v = $('Parse Rota JSON').first().json;\nconst rota = v.rota || [];\nconst demand = v.demand || {};\nconst cov = demand.coverage || {};\nconst byKey = {};\nrota.forEach(r => { byKey[r.day + '|' + r.shift] = (r.assignments || []); });\nconst days = demand.days || ['Mon','Tue','Wed','Thu','Fri'];\nconst coverageIssues = [];\ndays.forEach(day => {\n  ['morning','evening'].forEach(shift => {\n    const needed = ((cov[day] || {})[shift]) || [];\n    const assigned = byKey[day + '|' + shift] || [];\n    needed.forEach(role => {\n      const hit = assigned.find(a => a.role === role && a.staff);\n      if (!hit) coverageIssues.push({day, shift, role, note: 'No ' + role + ' assigned'});\n    });\n  });\n});\nreturn [{json: {week: v.week, staff: v.staff, demand: v.demand, rules: v.rules, rota, notes: v.notes, coverageIssues, coverageOk: coverageIssues.length === 0}}];"
+      }
+    },
+    {
+      "id": "271a7ed9-f169-4dec-8986-b56e5beb4dbc",
+      "name": "Check Conflicts/Overtime",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1300,
+        320
+      ],
+      "parameters": {
+        "jsCode": "const v = $('Check Coverage').first().json;\nconst rota = v.rota || [];\nconst staff = v.staff || [];\nconst rules = v.rules || {};\nconst shiftHours = rules.shift_hours || {morning: 6, evening: 6};\nconst maxH = rules.max_hours_per_week || 40;\nconst minRest = rules.min_rest_hours_between_shifts || 11;\nconst dayIdx = {Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6};\nconst span = {morning: [8, 14], evening: [14, 20]};\nconst per = {};\nstaff.forEach(s => { per[s.name] = {name: s.name, role: s.role, max_hours: s.max_hours || maxH, hoursWorked: s.hoursWorked || 0, shifts: []}; });\nrota.forEach(r => {\n  (r.assignments || []).forEach(a => {\n    if (!a.staff || !per[a.staff]) return;\n    const h = shiftHours[r.shift] || 6;\n    per[a.staff].shifts.push({day: r.day, shift: r.shift, role: a.role, hours: h, start: dayIdx[r.day] * 24 + span[r.shift][0], end: dayIdx[r.day] * 24 + span[r.shift][1]});\n  });\n});\nconst conflicts = [];\nconst overtime = [];\nconst availIssues = [];\nrota.forEach(r => {\n  (r.assignments || []).forEach(a => {\n    const person = staff.find(s => s.name === a.staff);\n    if (!person) { availIssues.push({staff: a.staff, day: r.day, note: a.staff + ' is not on the staff list but is assigned ' + a.role + ' on ' + r.day}); return; }\n    if (person.role !== a.role) availIssues.push({staff: a.staff, day: r.day, note: a.staff + ' is a ' + person.role + ' but is assigned as ' + a.role + ' on ' + r.day});\n    if (!(person.available || []).includes(r.day)) availIssues.push({staff: a.staff, day: r.day, note: a.staff + ' is not available on ' + r.day + ' but is assigned ' + a.role});\n  });\n});\nObject.values(per).forEach(p => {\n  const total = p.hoursWorked + p.shifts.reduce((s, x) => s + x.hours, 0);\n  if (total > p.max_hours) overtime.push({staff: p.name, totalHours: total, maxHours: p.max_hours, note: 'Over max hours by ' + (total - p.max_hours) + 'h'});\n  const byDay = {};\n  p.shifts.forEach(s => { (byDay[s.day] = byDay[s.day] || []).push(s); });\n  Object.keys(byDay).forEach(d => {\n    if (byDay[d].length > 1) conflicts.push({staff: p.name, day: d, note: 'Double-booked: ' + byDay[d].map(s => s.shift).join(' + ') + ' on ' + d});\n  });\n  const sorted = p.shifts.slice().sort((a, b) => a.start - b.start);\n  for (let i = 1; i < sorted.length; i++) {\n    const gap = sorted[i].start - sorted[i - 1].end;\n    if (gap < minRest) conflicts.push({staff: p.name, day: sorted[i].day, note: 'Only ' + gap + 'h rest before ' + sorted[i].shift + ' shift (min ' + minRest + 'h)'});\n  }\n});\nconst issues = (v.coverageIssues || []).concat(conflicts).concat(overtime).concat(availIssues);\nconst hasIssues = issues.length > 0;\nreturn [{json: {week: v.week, staff: v.staff, demand: v.demand, rules: v.rules, rota, notes: v.notes, coverageIssues: v.coverageIssues, conflicts, overtime, issues, hasIssues, verdict: hasIssues ? 'NEEDS FIX' : 'CLEAN'}}];"
+      }
+    },
+    {
+      "id": "8d7e4a32-b310-4c20-b652-ba26f7a77373",
+      "name": "Route Gaps",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1560,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c432e8af-79ec-4c46-a7c8-ba682a5e58af",
+              "leftValue": "={{ $json.hasIssues }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "5a0b47b8-5ee3-4c85-aa53-6a324ed88dbc",
+      "name": "Fix Gaps",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1820,
+        160
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ '<context>Spice House cafe rota for ' + $json.week + ' has problems. Fix it.</context><task>Return the FULL revised rota as JSON, same structure as the input.</task><input>Current rota: ' + JSON.stringify($json.rota) + '. Issues to fix: ' + JSON.stringify($json.issues) + '. Staff: ' + JSON.stringify($json.staff) + '. Rules: max ' + $json.rules.max_hours_per_week + 'h/week, min rest ' + $json.rules.min_rest_hours_between_shifts + 'h, 6h per shift.</input><format>Return ONLY this JSON, no other text: {\"rota\": [{\"day\": \"Mon\", \"shift\": \"morning\", \"assignments\": [{\"role\": \"barista\", \"staff\": \"Ayesha\"}]}], \"notes\": \"what changed\"}. 14 entries (7 days x 2 shifts).</format><rules>Fix what can be fixed by reassigning available staff. Respect availability, max hours and rest. Do the arithmetic explicitly for each gap before deciding it cannot be filled: list every staff member with that role, their hours so far (hoursWorked + 6 per assigned shift), and the rest since their last shift ended (evening 20:00 to next morning 08:00 is 12h, so it is allowed). Assign the first person who fits - do not declare a gap unfixable until you have checked every candidate this way. If a gap cannot be covered, leave it empty and say so in notes. Never invent a person, a role or a shift. Never assign the same person to morning and evening on the same day.</rules>' }}",
+        "options": {
+          "systemMessage": "You are a rota planner fixing a broken weekly rota for a small cafe. Return ONLY the full revised rota as JSON in the requested format - no other text, no markdown. Respect availability, max hours and rest rules exactly."
+        }
+      }
+    },
+    {
+      "id": "aaca888e-4545-412d-94b9-13ceafee661c",
+      "name": "Clean Rota",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1820,
+        480
+      ],
+      "notes": "First draft had no gaps - pass the checked rota straight through.",
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cc863d07-3d2f-4065-800d-eaf71d4d4bec",
+              "name": "output",
+              "type": "string",
+              "value": "={{ JSON.stringify($('Check Conflicts/Overtime').first().json.rota) }}"
+            }
+          ]
+        },
+        "include": "all",
+        "options": {}
+      }
+    },
+    {
+      "id": "591dec7d-d1d9-47ad-bde7-fc059e72b2bf",
+      "name": "Greedy Fill",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2080,
+        320
+      ],
+      "parameters": {
+        "jsCode": "const raw = $json;\nlet rota = [];\nlet inNotes = '';\nconst out = raw.output;\nif (typeof out === 'string') {\n  const s = out.trim().replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/, '').trim();\n  try { const p = JSON.parse(s); if (Array.isArray(p)) { rota = p; } else { rota = p.rota || []; inNotes = p.notes || ''; } }\n  catch (e) {\n    const m = s.match(/\\{[\\s\\S]*\\}/);\n    if (m) { try { const p = JSON.parse(m[0]); if (Array.isArray(p)) { rota = p; } else { rota = p.rota || []; inNotes = p.notes || ''; } } catch (e2) {} }\n  }\n} else if (Array.isArray(out)) { rota = out; }\nelse if (out && typeof out === 'object') { rota = out.rota || []; inNotes = out.notes || ''; }\nconst chk = $('Check Conflicts/Overtime').first().json;\nconst staff = chk.staff || [];\nconst demand = chk.demand || {};\nconst rules = chk.rules || {};\nconst shiftHours = rules.shift_hours || {morning: 6, evening: 6};\nconst maxH = rules.max_hours_per_week || 40;\nconst minRest = rules.min_rest_hours_between_shifts || 11;\nconst dayIdx = {Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6};\nconst span = {morning: [8, 14], evening: [14, 20]};\nconst days = demand.days || ['Mon','Tue','Wed','Thu','Fri'];\nconst cov = demand.coverage || {};\nconst per = {};\nstaff.forEach(s => { per[s.name] = {max_hours: s.max_hours || maxH, hoursWorked: s.hoursWorked || 0, shifts: []}; });\nconst byKey = {};\nrota.forEach(r => {\n  byKey[r.day + '|' + r.shift] = (r.assignments || []).slice();\n  (r.assignments || []).forEach(a => {\n    if (!a.staff || !per[a.staff]) return;\n    per[a.staff].shifts.push({day: r.day, shift: r.shift, hours: shiftHours[r.shift] || 6, start: dayIdx[r.day] * 24 + span[r.shift][0], end: dayIdx[r.day] * 24 + span[r.shift][1]});\n  });\n});\nconst filled = [];\ndays.forEach(day => {\n  ['morning','evening'].forEach(shift => {\n    const needed = ((cov[day] || {})[shift]) || [];\n    let assigned = byKey[day + '|' + shift] || [];\n    needed.forEach(role => {\n      if (assigned.find(a => a.role === role && a.staff)) return;\n      const h = shiftHours[shift] || 6;\n      const cands = staff.filter(s => {\n        if (s.role !== role) return false;\n        if (!(s.available || []).includes(day)) return false;\n        const p = per[s.name];\n        const total = p.hoursWorked + p.shifts.reduce((t, x) => t + x.hours, 0) + h;\n        if (total > p.max_hours) return false;\n        if (p.shifts.find(x => x.day === day)) return false;\n        const ns = dayIdx[day] * 24 + span[shift][0];\n        const ne = dayIdx[day] * 24 + span[shift][1];\n        for (const x of p.shifts) {\n          if (Math.min(ne, x.end) - Math.max(ns, x.start) > 0) return false;\n          const gap = x.start >= ne ? x.start - ne : ns - x.end;\n          if (gap < minRest) return false;\n        }\n        return true;\n      }).sort((a, b) => (per[a.name].hoursWorked + per[a.name].shifts.reduce((t, x) => t + x.hours, 0)) - (per[b.name].hoursWorked + per[b.name].shifts.reduce((t, x) => t + x.hours, 0)));\n      if (cands.length) {\n        const pick = cands[0];\n        assigned = assigned.concat([{role, staff: pick.name}]);\n        byKey[day + '|' + shift] = assigned;\n        per[pick.name].shifts.push({day, shift, hours: h, start: dayIdx[day] * 24 + span[shift][0], end: dayIdx[day] * 24 + span[shift][1]});\n        filled.push(pick.name + ' as ' + role + ' ' + day + ' ' + shift);\n      }\n    });\n  });\n});\nconst outRota = days.flatMap(day => ['morning','evening'].map(shift => ({day, shift, assignments: byKey[day + '|' + shift] || []})));\nrota.forEach(r => { if (!days.includes(r.day)) outRota.push(r); });\nconst notes = (inNotes ? inNotes + ' | ' : '') + (filled.length ? 'Greedy fill: ' + filled.join('; ') : 'Greedy fill: no fillable gaps');\nreturn [{json: {output: JSON.stringify({rota: outRota, notes})}}];"
+      }
+    },
+    {
+      "id": "268d20cc-3aaf-49f5-9f7a-5dff2c0a836f",
+      "name": "Build HTML Rota",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2340,
+        320
+      ],
+      "parameters": {
+        "jsCode": "const raw = $json;\nlet finalRota = [];\nlet fixNotes = '';\nconst out = raw.output;\nif (typeof out === 'string') {\n  const s = out.trim().replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/, '').trim();\n  try { const p = JSON.parse(s); if (Array.isArray(p)) { finalRota = p; } else { finalRota = p.rota || []; fixNotes = p.notes || ''; } }\n  catch (e) {\n    const m = s.match(/\\{[\\s\\S]*\\}/);\n    if (m) { try { const p = JSON.parse(m[0]); if (Array.isArray(p)) { finalRota = p; } else { finalRota = p.rota || []; fixNotes = p.notes || ''; } } catch (e2) {} }\n  }\n} else if (Array.isArray(out)) { finalRota = out; }\nelse if (out && typeof out === 'object') { finalRota = out.rota || []; fixNotes = out.notes || ''; }\nconst chk = $('Check Conflicts/Overtime').first().json;\nconst staff = chk.staff || [];\nconst demand = chk.demand || {};\nconst rules = chk.rules || {};\nconst week = chk.week || '';\nconst shiftHours = rules.shift_hours || {morning: 6, evening: 6};\nconst maxH = rules.max_hours_per_week || 40;\nconst minRest = rules.min_rest_hours_between_shifts || 11;\nconst dayIdx = {Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6};\nconst span = {morning: [8, 14], evening: [14, 20]};\nconst days = demand.days || ['Mon','Tue','Wed','Thu','Fri'];\nconst cov = demand.coverage || {};\nconst byKey = {};\nfinalRota.forEach(r => { byKey[r.day + '|' + r.shift] = (r.assignments || []); });\nconst issues = [];\ndays.forEach(day => {\n  ['morning','evening'].forEach(shift => {\n    (((cov[day] || {})[shift]) || []).forEach(role => {\n      const assigned = byKey[day + '|' + shift] || [];\n      if (!assigned.find(a => a.role === role && a.staff)) issues.push({day, shift, role, note: 'No ' + role + ' assigned'});\n    });\n  });\n});\nconst per = {};\nstaff.forEach(s => { per[s.name] = {name: s.name, role: s.role, max_hours: s.max_hours || maxH, hoursWorked: s.hoursWorked || 0, shifts: []}; });\nfinalRota.forEach(r => {\n  (r.assignments || []).forEach(a => {\n    const person = staff.find(s => s.name === a.staff);\n    if (!person) { issues.push({staff: a.staff, day: r.day, note: a.staff + ' is not on the staff list but is assigned ' + a.role + ' on ' + r.day}); return; }\n    if (person.role !== a.role) issues.push({staff: a.staff, day: r.day, note: a.staff + ' is a ' + person.role + ' but is assigned as ' + a.role + ' on ' + r.day});\n    if (!(person.available || []).includes(r.day)) issues.push({staff: a.staff, day: r.day, note: a.staff + ' is not available on ' + r.day + ' but is assigned ' + a.role});\n  });\n});\nfinalRota.forEach(r => {\n  (r.assignments || []).forEach(a => {\n    if (!a.staff || !per[a.staff]) return;\n    const h = shiftHours[r.shift] || 6;\n    per[a.staff].shifts.push({day: r.day, shift: r.shift, hours: h, start: dayIdx[r.day] * 24 + span[r.shift][0], end: dayIdx[r.day] * 24 + span[r.shift][1]});\n  });\n});\nObject.values(per).forEach(p => {\n  const total = p.hoursWorked + p.shifts.reduce((s, x) => s + x.hours, 0);\n  if (total > p.max_hours) issues.push({staff: p.name, note: 'Over max hours: ' + total + 'h vs ' + p.max_hours + 'h max'});\n  const byDay = {};\n  p.shifts.forEach(s => { (byDay[s.day] = byDay[s.day] || []).push(s); });\n  Object.keys(byDay).forEach(d => {\n    if (byDay[d].length > 1) issues.push({staff: p.name, day: d, note: 'Double-booked: ' + byDay[d].map(s => s.shift).join(' + ') + ' on ' + d});\n  });\n  const sorted = p.shifts.slice().sort((a, b) => a.start - b.start);\n  for (let i = 1; i < sorted.length; i++) {\n    const gap = sorted[i].start - sorted[i - 1].end;\n    if (gap < minRest) issues.push({staff: p.name, day: sorted[i].day, note: 'Only ' + gap + 'h rest before ' + sorted[i].shift + ' shift'});\n  }\n});\nconst verdict = issues.length === 0 ? 'CLEAN' : 'GAPS REMAIN';\nconst esc = (s) => String(s === undefined || s === null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst cell = (day, shift) => {\n  const assigned = byKey[day + '|' + shift] || [];\n  const needed = ((cov[day] || {})[shift]) || [];\n  return needed.map(role => {\n    const hit = assigned.find(a => a.role === role && a.staff);\n    return hit ? '<b>' + esc(role) + ':</b> ' + esc(hit.staff) : '<b>' + esc(role) + ':</b> <span style=\"color:#b91c1c\">UNCOVERED</span>';\n  }).join('<br>');\n};\nconst rows = days.map(day => '<tr><td><b>' + day + '</b></td><td>' + cell(day, 'morning') + '</td><td>' + cell(day, 'evening') + '</td></tr>').join('');\nconst hoursRows = Object.values(per).map(p => {\n  const total = p.hoursWorked + p.shifts.reduce((s, x) => s + x.hours, 0);\n  const over = total > p.max_hours ? ' style=\"color:#b91c1c;font-weight:700\"' : '';\n  return '<tr><td>' + esc(p.name) + ' (' + esc(p.role) + ')</td><td>' + p.shifts.length + ' shifts</td><td' + over + '>' + total + 'h / ' + p.max_hours + 'h max</td></tr>';\n}).join('');\nconst issueList = issues.length ? issues.map(i => '<li><b>' + esc(i.day || i.staff || '') + ':</b> ' + esc(i.note) + '</li>').join('') : '<li>None - every shift covered, nobody over max hours, no double-booking.</li>';\nconst banner = verdict === 'CLEAN' ? ['CLEAN - every shift covered', '#15803d', '#dcfce7'] : ['GAPS REMAIN - needs a human check', '#b45309', '#fef3c7'];\nconst notesLine = (chk.notes || '') + (fixNotes ? ' | Fix pass: ' + fixNotes : '');\nconst html = '<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Weekly Rota - ' + esc(week) + '</title><style>body{font-family:Arial,sans-serif;background:#f1f5f9;margin:0;padding:24px;color:#0f172a}.card{max-width:780px;margin:0 auto;background:#fff;border-radius:12px;padding:28px;box-shadow:0 2px 12px rgba(0,0,0,.08)}h1{margin:0 0 4px;font-size:22px}.sub{color:#64748b;margin:0 0 16px}.banner{border-radius:8px;padding:12px 16px;font-weight:700;font-size:17px;color:' + banner[1] + ';background:' + banner[2] + ';margin-bottom:16px}table{width:100%;border-collapse:collapse;margin:12px 0}th,td{border-bottom:1px solid #e2e8f0;padding:8px 6px;text-align:left;font-size:14px;vertical-align:top}th{color:#64748b;font-size:12px;text-transform:uppercase}h2{font-size:16px;margin:20px 0 6px}ul{margin:6px 0;padding-left:20px;line-height:1.6}.foot{color:#94a3b8;font-size:12px;margin-top:20px}</style></head><body><div class=\"card\"><h1>Weekly Staff Rota</h1><p class=\"sub\">Spice House cafe &middot; ' + esc(week) + ' &middot; Morning 08:00-14:00 &middot; Evening 14:00-20:00</p><div class=\"banner\">' + banner[0] + '</div><table><tr><th>Day</th><th>Morning (08:00-14:00)</th><th>Evening (14:00-20:00)</th></tr>' + rows + '</table><h2>Hours per person</h2><table><tr><th>Staff</th><th>Shifts</th><th>Hours</th></tr>' + hoursRows + '</table><h2>Checks</h2><ul>' + issueList + '</ul>' + (notesLine ? '<p><b>Planner notes:</b> ' + esc(notesLine) + '</p>' : '') + '<p class=\"foot\">Rota by AI Staff Rota Builder - availability, max hours and rest checked deterministically.</p></div></body></html>';\nreturn [{json: {html, verdict, week, issues, rota: finalRota}}];"
+      }
+    },
+    {
+      "id": "d6c7e3d2-1eb4-4706-9e07-a7159021b412",
+      "name": "Respond — Rota Document",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2600,
+        320
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "116fbd02-2b86-419a-8535-2eac66dadc75",
+      "name": "Groq Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        1300,
+        80
+      ],
+      "credentials": {
+        "groqApi": {
+          "id": "7JX1ltl0qs1xrSEY",
+          "name": "Groq account"
+        }
+      },
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": {
+          "temperature": 0.3,
+          "maxTokensToSample": 8000
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
